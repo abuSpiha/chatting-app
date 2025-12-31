@@ -34,6 +34,9 @@ public class ChatClient extends WebSocketClient {
     private JTextField messageField; // Input field for typing messages
     private JButton sendButton; // Button to send messages
 
+    // ==================== User Identity ====================
+    private String userName; // Display name for this client
+
     /**
      * Constructor - Initializes the WebSocket client with the server URI.
      * 
@@ -45,22 +48,27 @@ public class ChatClient extends WebSocketClient {
      * - Example: ws://192.168.1.100:8887
      * 
      * @param serverUri The URI of the WebSocket server to connect to
+     * @param userName  The display name for this client
      */
-    public ChatClient(URI serverUri) {
+    public ChatClient(URI serverUri, String userName) {
         super(serverUri);
 
+        // Store the user's display name
+        this.userName = userName;
+
         // Initialize the GUI components
-        initializeGUI(serverUri.toString());
+        initializeGUI(serverUri.toString(), userName);
     }
 
     /**
      * Sets up the Swing GUI for the chat client.
      * 
      * @param serverUri The server URI being connected to (displayed in the title)
+     * @param userName  The user's display name
      */
-    private void initializeGUI(String serverUri) {
+    private void initializeGUI(String serverUri, String userName) {
         // Create the main application window
-        frame = new JFrame("Chat Client - Connected to " + serverUri);
+        frame = new JFrame("Chat Client [" + userName + "] - Connected to " + serverUri);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setSize(500, 400);
         frame.setLayout(new BorderLayout(10, 10));
@@ -115,9 +123,9 @@ public class ChatClient extends WebSocketClient {
         if (!message.isEmpty()) {
             // Check if the connection is still open before sending
             if (isOpen()) {
-                // send() transmits the message to the server
+                // Prefix message with user's name and send to server
                 // The message is automatically framed as a WebSocket text frame
-                send(message);
+                send("[" + userName + "]: " + message);
 
                 // Clear the input field for the next message
                 messageField.setText("");
@@ -242,6 +250,20 @@ public class ChatClient extends WebSocketClient {
     public static void main(String[] args) {
         // Ensure GUI creation happens on the Event Dispatch Thread
         SwingUtilities.invokeLater(() -> {
+            // Prompt for user's display name first
+            String userName = JOptionPane.showInputDialog(
+                    null,
+                    "Enter your display name:",
+                    "User Setup",
+                    JOptionPane.QUESTION_MESSAGE);
+
+            // Exit if user cancelled or entered nothing
+            if (userName == null || userName.trim().isEmpty()) {
+                System.out.println("Setup cancelled by user.");
+                System.exit(0);
+            }
+            userName = userName.trim();
+
             // Prompt user for server IP address
             String serverIP = JOptionPane.showInputDialog(
                     null,
@@ -288,8 +310,8 @@ public class ChatClient extends WebSocketClient {
 
                 System.out.println("Connecting to: " + serverUri);
 
-                // Create the WebSocket client
-                ChatClient client = new ChatClient(serverUri);
+                // Create the WebSocket client with the user's name
+                ChatClient client = new ChatClient(serverUri, userName.trim());
 
                 // connect() initiates the WebSocket handshake
                 // This runs asynchronously - onOpen() is called when complete

@@ -31,6 +31,9 @@ public class ChatServer extends WebSocketServer {
     private JTextField messageField; // Input field for typing messages
     private JButton sendButton; // Button to send messages
 
+    // ==================== User Identity ====================
+    private String serverName; // Display name for the server operator
+
     // ==================== Server Configuration ====================
     private static final int DEFAULT_PORT = 8887; // Default WebSocket port
 
@@ -43,11 +46,15 @@ public class ChatServer extends WebSocketServer {
      * 3. Both sides switch from HTTP to WebSocket protocol
      * 4. Connection is now persistent and bidirectional
      * 
-     * @param port The port number to listen on
+     * @param port       The port number to listen on
+     * @param serverName The display name for the server operator
      */
-    public ChatServer(int port) {
+    public ChatServer(int port, String serverName) {
         // InetSocketAddress binds the server to all available network interfaces
         super(new InetSocketAddress(port));
+
+        // Store the server operator's display name
+        this.serverName = serverName;
 
         // Initialize the GUI components
         initializeGUI(port);
@@ -113,8 +120,8 @@ public class ChatServer extends WebSocketServer {
         String message = messageField.getText().trim();
 
         if (!message.isEmpty()) {
-            // Prefix the message to identify it's from the server
-            String serverMessage = "[Server]: " + message;
+            // Prefix the message with the server operator's name
+            String serverMessage = "[" + serverName + " (Server)]: " + message;
 
             // Broadcast to all connected WebSocket clients
             // The broadcast() method is provided by WebSocketServer
@@ -268,8 +275,20 @@ public class ChatServer extends WebSocketServer {
     public static void main(String[] args) {
         // Ensure GUI creation happens on the Event Dispatch Thread
         SwingUtilities.invokeLater(() -> {
-            // Create and start the WebSocket server
-            ChatServer server = new ChatServer(DEFAULT_PORT);
+            // Prompt for server operator's display name
+            String serverName = JOptionPane.showInputDialog(
+                    null,
+                    "Enter your display name:",
+                    "Server Setup",
+                    JOptionPane.QUESTION_MESSAGE);
+
+            // Use default name if cancelled or empty
+            if (serverName == null || serverName.trim().isEmpty()) {
+                serverName = "Server Admin";
+            }
+
+            // Create and start the WebSocket server with the operator's name
+            ChatServer server = new ChatServer(DEFAULT_PORT, serverName.trim());
 
             // start() begins listening for incoming connections
             // This runs in a separate thread, so the GUI remains responsive
