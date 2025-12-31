@@ -4,9 +4,13 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
 
 import javax.swing.*;
+import javax.swing.text.*;
 import java.awt.*;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.regex.*;
 
 /**
  * ChatClient - A WebSocket client with a modern Swing GUI for real-time chat.
@@ -22,15 +26,25 @@ public class ChatClient extends WebSocketClient {
     private static final Color ONLINE_COLOR = new Color(76, 175, 80);
     private static final Color OFFLINE_COLOR = new Color(244, 67, 54);
 
+    // Colors for message parts
+    private static final Color TIME_COLOR = new Color(120, 120, 130);
+    private static final Color NAME_COLOR = new Color(88, 166, 255);
+    private static final Color MESSAGE_COLOR = new Color(240, 240, 240);
+    private static final Color SYSTEM_COLOR = new Color(76, 175, 80);
+
     // ==================== GUI Components ====================
     private JFrame frame;
-    private JTextArea chatArea;
+    private JTextPane chatPane;
+    private StyledDocument chatDoc;
     private JTextField messageField;
     private JButton sendButton;
     private JLabel statusLabel;
 
     // ==================== User Identity ====================
     private String userName;
+
+    // Pattern to parse messages: [HH:mm] [Name]: message
+    private static final Pattern MESSAGE_PATTERN = Pattern.compile("^\\[(\\d{2}:\\d{2})\\] \\[([^\\]]+)\\]: (.*)$");
 
     public ChatClient(URI serverUri, String userName) {
         super(serverUri);
@@ -39,47 +53,73 @@ public class ChatClient extends WebSocketClient {
     }
 
     private void initializeGUI(String serverAddress) {
-        // Set modern look and feel
         try {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         } catch (Exception ignored) {
         }
 
-        // Main frame setup
         frame = new JFrame("💬 Chat - " + userName);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setSize(550, 500);
         frame.setLayout(new BorderLayout());
         frame.getContentPane().setBackground(BG_DARK);
 
-        // ===== Header Panel =====
+        // Header
         JPanel headerPanel = createHeaderPanel(serverAddress);
         frame.add(headerPanel, BorderLayout.NORTH);
 
-        // ===== Chat Area =====
-        chatArea = new JTextArea();
-        chatArea.setEditable(false);
-        chatArea.setLineWrap(true);
-        chatArea.setWrapStyleWord(true);
-        chatArea.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        chatArea.setBackground(BG_DARK);
-        chatArea.setForeground(TEXT_PRIMARY);
-        chatArea.setCaretColor(TEXT_PRIMARY);
-        chatArea.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        // Chat Area - Using JTextPane for styled text
+        chatPane = new JTextPane();
+        chatPane.setEditable(false);
+        chatPane.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        chatPane.setBackground(BG_DARK);
+        chatPane.setForeground(TEXT_PRIMARY);
+        chatPane.setCaretColor(TEXT_PRIMARY);
+        chatPane.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        chatDoc = chatPane.getStyledDocument();
 
-        JScrollPane scrollPane = new JScrollPane(chatArea);
+        // Create styles
+        createStyles();
+
+        JScrollPane scrollPane = new JScrollPane(chatPane);
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
         scrollPane.getViewport().setBackground(BG_DARK);
         scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         frame.add(scrollPane, BorderLayout.CENTER);
 
-        // ===== Input Panel =====
+        // Input Panel
         JPanel inputPanel = createInputPanel();
         frame.add(inputPanel, BorderLayout.SOUTH);
 
-        // Center and show
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
+    }
+
+    private void createStyles() {
+        // Time style (gray)
+        Style timeStyle = chatDoc.addStyle("time", null);
+        StyleConstants.setForeground(timeStyle, TIME_COLOR);
+        StyleConstants.setFontFamily(timeStyle, "Segoe UI");
+        StyleConstants.setFontSize(timeStyle, 14);
+
+        // Name style (blue)
+        Style nameStyle = chatDoc.addStyle("name", null);
+        StyleConstants.setForeground(nameStyle, NAME_COLOR);
+        StyleConstants.setFontFamily(nameStyle, "Segoe UI");
+        StyleConstants.setFontSize(nameStyle, 14);
+        StyleConstants.setBold(nameStyle, true);
+
+        // Message style (white)
+        Style messageStyle = chatDoc.addStyle("message", null);
+        StyleConstants.setForeground(messageStyle, MESSAGE_COLOR);
+        StyleConstants.setFontFamily(messageStyle, "Segoe UI");
+        StyleConstants.setFontSize(messageStyle, 14);
+
+        // System style (green)
+        Style systemStyle = chatDoc.addStyle("system", null);
+        StyleConstants.setForeground(systemStyle, SYSTEM_COLOR);
+        StyleConstants.setFontFamily(systemStyle, "Segoe UI");
+        StyleConstants.setFontSize(systemStyle, 14);
     }
 
     private JPanel createHeaderPanel(String serverAddress) {
@@ -87,13 +127,11 @@ public class ChatClient extends WebSocketClient {
         panel.setBackground(BG_LIGHTER);
         panel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
 
-        // Title with user name
         JLabel titleLabel = new JLabel(userName);
         titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
         titleLabel.setForeground(TEXT_PRIMARY);
         panel.add(titleLabel, BorderLayout.WEST);
 
-        // Status and server info
         JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         rightPanel.setBackground(BG_LIGHTER);
 
@@ -103,7 +141,6 @@ public class ChatClient extends WebSocketClient {
         rightPanel.add(statusLabel);
 
         panel.add(rightPanel, BorderLayout.EAST);
-
         return panel;
     }
 
@@ -112,7 +149,6 @@ public class ChatClient extends WebSocketClient {
         panel.setBackground(BG_LIGHTER);
         panel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
 
-        // Message field
         messageField = new JTextField();
         messageField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         messageField.setBackground(BG_DARK);
@@ -123,7 +159,6 @@ public class ChatClient extends WebSocketClient {
                 BorderFactory.createEmptyBorder(10, 15, 10, 15)));
         panel.add(messageField, BorderLayout.CENTER);
 
-        // Send button
         sendButton = new JButton("Send");
         sendButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
         sendButton.setBackground(SEND_BUTTON_COLOR);
@@ -134,7 +169,6 @@ public class ChatClient extends WebSocketClient {
         sendButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
         panel.add(sendButton, BorderLayout.EAST);
 
-        // Event listeners
         sendButton.addActionListener(e -> sendChatMessage());
         messageField.addActionListener(e -> sendChatMessage());
 
@@ -144,15 +178,35 @@ public class ChatClient extends WebSocketClient {
     private void sendChatMessage() {
         String message = messageField.getText().trim();
         if (!message.isEmpty() && isOpen()) {
-            send("[" + userName + "]: " + message);
+            String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+            send("[" + time + "] [" + userName + "]: " + message);
             messageField.setText("");
         }
     }
 
     private void appendMessage(String message) {
         SwingUtilities.invokeLater(() -> {
-            chatArea.append(message + "\n");
-            chatArea.setCaretPosition(chatArea.getDocument().getLength());
+            try {
+                Matcher matcher = MESSAGE_PATTERN.matcher(message);
+                if (matcher.matches()) {
+                    // Parse: [time] [name]: message
+                    String time = matcher.group(1);
+                    String name = matcher.group(2);
+                    String content = matcher.group(3);
+
+                    chatDoc.insertString(chatDoc.getLength(), "[" + time + "] ", chatDoc.getStyle("time"));
+                    chatDoc.insertString(chatDoc.getLength(), "[" + name + "]: ", chatDoc.getStyle("name"));
+                    chatDoc.insertString(chatDoc.getLength(), content + "\n", chatDoc.getStyle("message"));
+                } else {
+                    // System message (no time/name pattern)
+                    chatDoc.insertString(chatDoc.getLength(), message + "\n", chatDoc.getStyle("system"));
+                }
+
+                // Auto-scroll to bottom
+                chatPane.setCaretPosition(chatDoc.getLength());
+            } catch (BadLocationException e) {
+                e.printStackTrace();
+            }
         });
     }
 
@@ -180,7 +234,6 @@ public class ChatClient extends WebSocketClient {
 
     @Override
     public void onMessage(String message) {
-        // Check if this is a user count update from the server
         if (message.startsWith("__USERCOUNT__")) {
             String count = message.substring("__USERCOUNT__".length());
             updateStatus("Online • " + count + " users", ONLINE_COLOR);
@@ -207,11 +260,8 @@ public class ChatClient extends WebSocketClient {
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            // Get username
             String userName = JOptionPane.showInputDialog(
-                    null,
-                    "Enter your display name:",
-                    "User Setup",
+                    null, "Enter your display name:", "User Setup",
                     JOptionPane.QUESTION_MESSAGE);
 
             if (userName == null || userName.trim().isEmpty()) {
@@ -219,18 +269,14 @@ public class ChatClient extends WebSocketClient {
             }
             userName = userName.trim();
 
-            // Get server IP
             String serverIP = JOptionPane.showInputDialog(
-                    null,
-                    "Enter server IP address:\n(e.g., 192.168.1.100 or localhost)",
-                    "Connect to Server",
-                    JOptionPane.QUESTION_MESSAGE);
+                    null, "Enter server IP address:\n(e.g., 192.168.1.100 or localhost)",
+                    "Connect to Server", JOptionPane.QUESTION_MESSAGE);
 
             if (serverIP == null || serverIP.trim().isEmpty()) {
                 System.exit(0);
             }
 
-            // Get port
             String portStr = JOptionPane.showInputDialog(null, "Enter port:", "8887");
             int port = 8887;
             try {
