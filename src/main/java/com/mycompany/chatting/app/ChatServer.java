@@ -66,8 +66,8 @@ public class ChatServer extends WebSocketServer {
                 broadcastUserCount();
             } else {
                 conn.send("__AUTH_FAILED__");
-                System.out.println("[✗] Authentication failed: " + conn.getRemoteSocketAddress());
-                conn.close(4001, "Invalid password");
+                System.out.println("[✗] Authentication failed (wrong password): " + conn.getRemoteSocketAddress());
+                // Don't close - allow retry
             }
             return;
         }

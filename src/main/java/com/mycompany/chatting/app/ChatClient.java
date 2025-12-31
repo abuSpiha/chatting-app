@@ -165,6 +165,8 @@ public class ChatClient extends WebSocketClient {
         sendButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
         sendButton.setBackground(SEND_BUTTON_COLOR);
         sendButton.setForeground(Color.WHITE);
+        sendButton.setOpaque(true);
+        sendButton.setContentAreaFilled(true);
         sendButton.setFocusPainted(false);
         sendButton.setBorderPainted(false);
         sendButton.setPreferredSize(new Dimension(80, 40));
@@ -248,14 +250,23 @@ public class ChatClient extends WebSocketClient {
             return;
         }
         if (message.equals("__AUTH_FAILED__")) {
-            // Show error dialog and exit
+            // Prompt for password again
             SwingUtilities.invokeLater(() -> {
-                JOptionPane.showMessageDialog(
+                String newPassword = JOptionPane.showInputDialog(
                         null,
-                        "Incorrect password!\nConnection refused.",
+                        "Incorrect password! Please try again:",
                         "Authentication Failed",
-                        JOptionPane.ERROR_MESSAGE);
-                System.exit(1);
+                        JOptionPane.WARNING_MESSAGE);
+
+                if (newPassword == null) {
+                    // User cancelled - disconnect and exit
+                    close();
+                    System.exit(0);
+                } else {
+                    // Try again with new password
+                    password = newPassword;
+                    send("__AUTH__" + password);
+                }
             });
             return;
         }
