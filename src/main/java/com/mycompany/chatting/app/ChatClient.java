@@ -4,7 +4,6 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
 
 import javax.swing.*;
-import javax.swing.border.*;
 import java.awt.*;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -17,7 +16,6 @@ public class ChatClient extends WebSocketClient {
     // ==================== Color Scheme ====================
     private static final Color BG_DARK = new Color(30, 30, 35);
     private static final Color BG_LIGHTER = new Color(45, 45, 50);
-    private static final Color ACCENT = new Color(88, 166, 255);
     private static final Color TEXT_PRIMARY = new Color(240, 240, 240);
     private static final Color TEXT_SECONDARY = new Color(160, 160, 160);
     private static final Color SEND_BUTTON_COLOR = new Color(88, 166, 255);
@@ -182,7 +180,13 @@ public class ChatClient extends WebSocketClient {
 
     @Override
     public void onMessage(String message) {
-        appendMessage(message);
+        // Check if this is a user count update from the server
+        if (message.startsWith("__USERCOUNT__")) {
+            String count = message.substring("__USERCOUNT__".length());
+            updateStatus("Online • " + count + " users", ONLINE_COLOR);
+        } else {
+            appendMessage(message);
+        }
     }
 
     @Override
