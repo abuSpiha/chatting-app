@@ -5,59 +5,81 @@ import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 
 import java.net.InetSocketAddress;
+import java.util.HashSet;
+import java.util.Scanner;
+import java.util.Set;
 
 /**
- * ChatServer - A headless WebSocket server that relays messages between
- * clients.
- * 
- * This server has no user interface - it simply:
- * 1. Accepts client connections
- * 2. Broadcasts received messages to all connected clients
- * 3. Logs events to the console
+ * ChatServer - A headless WebSocket server with password protection.
  */
 public class ChatServer extends WebSocketServer {
 
     private static final int DEFAULT_PORT = 8887;
+    private String serverPassword;
+    private Set<WebSocket> authenticatedClients = new HashSet<>();
 
-    public ChatServer(int port) {
+    public ChatServer(int port, String password) {
         super(new InetSocketAddress(port));
+        this.serverPassword = password;
     }
 
     @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
         String address = conn.getRemoteSocketAddress().toString();
-        System.out.println("[+] New connection: " + address);
-        System.out.println("    Total clients: " + getConnections().size());
+        System.out.println("[+] New connection: " + address + " (awaiting authentication)");
 
-        // Welcome the new client
-        conn.send("Welcome to the chat!");
-
-        // Broadcast updated user count to all clients
-        broadcastUserCount();
+        // Request password from client
+        conn.send("__AUTH_REQUIRED__");
     }
 
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
         String address = conn.getRemoteSocketAddress().toString();
+        authenticatedClients.remove(conn);
         System.out.println("[-] Disconnected: " + address);
-        System.out.println("    Total clients: " + getConnections().size());
+        System.out.println("    Authenticated clients: " + authenticatedClients.size());
 
-        // Broadcast updated user count to all clients
         broadcastUserCount();
     }
 
-    /**
-     * Broadcasts the current user count to all connected clients.
-     * Uses a special prefix so clients can identify this as a system message.
-     */
     private void broadcastUserCount() {
-        broadcast("__USERCOUNT__" + getConnections().size());
+        broadcastToAuthenticated("__USERCOUNT__" + authenticatedClients.size());
+    }
+
+    private void broadcastToAuthenticated(String message) {
+        for (WebSocket client : authenticatedClients) {
+            client.send(message);
+        }
     }
 
     @Override
     public void onMessage(WebSocket conn, String message) {
-        // Broadcast the message to all connected clients
-        broadcast(message);
+        // Check if this is a password attempt
+        if (message.startsWith("__AUTH__")) {
+            String password = message.substring("__AUTH__".length());
+            if (password.equals(serverPassword)) {
+                authenticatedClients.add(conn);
+                conn.send("__AUTH_SUCCESS__");
+                conn.send("Welcome to the chat!");
+                System.out.println("[✓] Client authenticated: " + conn.getRemoteSocketAddress());
+                System.out.println("    Authenticated clients: " + authenticatedClients.size());
+                broadcastUserCount();
+            } else {
+                conn.send("__AUTH_FAILED__");
+                System.out.println("[✗] Authentication failed: " + conn.getRemoteSocketAddress());
+                conn.close(4001, "Invalid password");
+            }
+            return;
+        }
+
+        // Only process messages from authenticated clients
+        if (!authenticatedClients.contains(conn)) {
+            conn.send("__AUTH_REQUIRED__");
+            return;
+        }
+
+        // Broadcast to all authenticated clients
+        broadcastToAuthenticated(message);
         System.out.println("[MSG] " + message);
     }
 
@@ -71,16 +93,17 @@ public class ChatServer extends WebSocketServer {
         System.out.println("========================================");
         System.out.println("  Chat Server Started");
         System.out.println("  Port: " + getPort());
+        System.out.println("  Password: " + (serverPassword.isEmpty() ? "(none)" : "****"));
         System.out.println("  Waiting for connections...");
         System.out.println("========================================");
-
         setConnectionLostTimeout(30);
     }
 
     public static void main(String[] args) {
-        int port = DEFAULT_PORT;
+        Scanner scanner = new Scanner(System.in);
 
-        // Allow port override via command line argument
+        // Get port
+        int port = DEFAULT_PORT;
         if (args.length > 0) {
             try {
                 port = Integer.parseInt(args[0]);
@@ -89,7 +112,11 @@ public class ChatServer extends WebSocketServer {
             }
         }
 
-        ChatServer server = new ChatServer(port);
+        // Get password
+        System.out.print("Enter server password (or press Enter for no password): ");
+        String password = scanner.nextLine().trim();
+
+        ChatServer server = new ChatServer(port, password);
         server.start();
     }
 }
