@@ -13,25 +13,19 @@ import java.time.format.DateTimeFormatter;
 import java.util.regex.*;
 
 /**
- * ChatClient - A WebSocket client with password authentication and modern GUI.
+ * ChatClient - WebSocket chat client with password auth and modern GUI.
  */
 public class ChatClient extends WebSocketClient {
 
-    // ==================== Color Scheme ====================
+    // Colors
     private static final Color BG_DARK = new Color(30, 30, 35);
     private static final Color BG_LIGHTER = new Color(45, 45, 50);
     private static final Color TEXT_PRIMARY = new Color(240, 240, 240);
-    private static final Color TEXT_SECONDARY = new Color(160, 160, 160);
-    private static final Color SEND_BUTTON_COLOR = new Color(88, 166, 255);
-    private static final Color ONLINE_COLOR = new Color(76, 175, 80);
-    private static final Color OFFLINE_COLOR = new Color(244, 67, 54);
+    private static final Color ACCENT = new Color(88, 166, 255);
+    private static final Color SUCCESS = new Color(76, 175, 80);
+    private static final Color ERROR = new Color(244, 67, 54);
 
-    private static final Color TIME_COLOR = new Color(120, 120, 130);
-    private static final Color NAME_COLOR = new Color(88, 166, 255);
-    private static final Color MESSAGE_COLOR = new Color(240, 240, 240);
-    private static final Color SYSTEM_COLOR = new Color(76, 175, 80);
-
-    // ==================== GUI Components ====================
+    // GUI
     private JFrame frame;
     private JTextPane chatPane;
     private StyledDocument chatDoc;
@@ -39,21 +33,21 @@ public class ChatClient extends WebSocketClient {
     private JButton sendButton;
     private JLabel statusLabel;
 
-    // ==================== User Identity ====================
-    private String userName;
+    // State
+    private final String userName;
     private String password;
-    private String serverAddress;
     private boolean guiInitialized = false;
 
-    private static final Pattern MESSAGE_PATTERN = Pattern.compile("^\\[(\\d{2}:\\d{2})\\] \\[([^\\]]+)\\]: (.*)$");
+    private static final Pattern MSG_PATTERN = Pattern.compile("^\\[(\\d{2}:\\d{2})\\] \\[([^\\]]+)\\]: (.*)$");
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     public ChatClient(URI serverUri, String userName, String password) {
         super(serverUri);
         this.userName = userName;
         this.password = password;
-        this.serverAddress = serverUri.getHost() + ":" + serverUri.getPort();
-        // GUI is NOT initialized here - only after authentication
     }
+
+    // ==================== GUI ====================
 
     private void initializeGUI() {
         if (guiInitialized)
@@ -61,67 +55,20 @@ public class ChatClient extends WebSocketClient {
         guiInitialized = true;
 
         SwingUtilities.invokeLater(() -> {
-            try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            } catch (Exception ignored) {
-            }
-
             frame = new JFrame("💬 Chat - " + userName);
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(550, 500);
             frame.setLayout(new BorderLayout());
             frame.getContentPane().setBackground(BG_DARK);
 
-            JPanel headerPanel = createHeaderPanel();
-            frame.add(headerPanel, BorderLayout.NORTH);
-
-            chatPane = new JTextPane();
-            chatPane.setEditable(false);
-            chatPane.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-            chatPane.setBackground(BG_DARK);
-            chatPane.setForeground(TEXT_PRIMARY);
-            chatPane.setCaretColor(TEXT_PRIMARY);
-            chatPane.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
-            chatDoc = chatPane.getStyledDocument();
-            createStyles();
-
-            JScrollPane scrollPane = new JScrollPane(chatPane);
-            scrollPane.setBorder(BorderFactory.createEmptyBorder());
-            scrollPane.getViewport().setBackground(BG_DARK);
-            scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-            frame.add(scrollPane, BorderLayout.CENTER);
-
-            JPanel inputPanel = createInputPanel();
-            frame.add(inputPanel, BorderLayout.SOUTH);
+            frame.add(createHeaderPanel(), BorderLayout.NORTH);
+            frame.add(createChatArea(), BorderLayout.CENTER);
+            frame.add(createInputPanel(), BorderLayout.SOUTH);
 
             frame.setLocationRelativeTo(null);
             frame.setVisible(true);
-
             appendMessage("✓ Connected and authenticated!");
         });
-    }
-
-    private void createStyles() {
-        Style timeStyle = chatDoc.addStyle("time", null);
-        StyleConstants.setForeground(timeStyle, TIME_COLOR);
-        StyleConstants.setFontFamily(timeStyle, "Segoe UI");
-        StyleConstants.setFontSize(timeStyle, 14);
-
-        Style nameStyle = chatDoc.addStyle("name", null);
-        StyleConstants.setForeground(nameStyle, NAME_COLOR);
-        StyleConstants.setFontFamily(nameStyle, "Segoe UI");
-        StyleConstants.setFontSize(nameStyle, 14);
-        StyleConstants.setBold(nameStyle, true);
-
-        Style messageStyle = chatDoc.addStyle("message", null);
-        StyleConstants.setForeground(messageStyle, MESSAGE_COLOR);
-        StyleConstants.setFontFamily(messageStyle, "Segoe UI");
-        StyleConstants.setFontSize(messageStyle, 14);
-
-        Style systemStyle = chatDoc.addStyle("system", null);
-        StyleConstants.setForeground(systemStyle, SYSTEM_COLOR);
-        StyleConstants.setFontFamily(systemStyle, "Segoe UI");
-        StyleConstants.setFontSize(systemStyle, 14);
     }
 
     private JPanel createHeaderPanel() {
@@ -129,21 +76,45 @@ public class ChatClient extends WebSocketClient {
         panel.setBackground(BG_LIGHTER);
         panel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
 
-        JLabel titleLabel = new JLabel(userName);
-        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        titleLabel.setForeground(TEXT_PRIMARY);
-        panel.add(titleLabel, BorderLayout.WEST);
-
-        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        rightPanel.setBackground(BG_LIGHTER);
+        JLabel title = new JLabel(userName);
+        title.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        title.setForeground(TEXT_PRIMARY);
+        panel.add(title, BorderLayout.WEST);
 
         statusLabel = new JLabel("● Online");
         statusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        statusLabel.setForeground(ONLINE_COLOR);
-        rightPanel.add(statusLabel);
+        statusLabel.setForeground(SUCCESS);
+        panel.add(statusLabel, BorderLayout.EAST);
 
-        panel.add(rightPanel, BorderLayout.EAST);
         return panel;
+    }
+
+    private JScrollPane createChatArea() {
+        chatPane = new JTextPane();
+        chatPane.setEditable(false);
+        chatPane.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        chatPane.setBackground(BG_DARK);
+        chatPane.setForeground(TEXT_PRIMARY);
+        chatPane.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        chatDoc = chatPane.getStyledDocument();
+
+        addStyle("time", new Color(120, 120, 130), false);
+        addStyle("name", ACCENT, true);
+        addStyle("message", TEXT_PRIMARY, false);
+        addStyle("system", SUCCESS, false);
+
+        JScrollPane scroll = new JScrollPane(chatPane);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(BG_DARK);
+        return scroll;
+    }
+
+    private void addStyle(String name, Color color, boolean bold) {
+        Style style = chatDoc.addStyle(name, null);
+        StyleConstants.setForeground(style, color);
+        StyleConstants.setFontFamily(style, "Segoe UI");
+        StyleConstants.setFontSize(style, 14);
+        StyleConstants.setBold(style, bold);
     }
 
     private JPanel createInputPanel() {
@@ -159,31 +130,31 @@ public class ChatClient extends WebSocketClient {
         messageField.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(60, 60, 65), 1),
                 BorderFactory.createEmptyBorder(10, 15, 10, 15)));
+        messageField.addActionListener(e -> sendChatMessage());
         panel.add(messageField, BorderLayout.CENTER);
 
         sendButton = new JButton("Send");
         sendButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        sendButton.setBackground(SEND_BUTTON_COLOR);
+        sendButton.setBackground(ACCENT);
         sendButton.setForeground(Color.WHITE);
         sendButton.setOpaque(true);
         sendButton.setContentAreaFilled(true);
         sendButton.setFocusPainted(false);
         sendButton.setBorderPainted(false);
         sendButton.setPreferredSize(new Dimension(80, 40));
-        sendButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        panel.add(sendButton, BorderLayout.EAST);
-
+        sendButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         sendButton.addActionListener(e -> sendChatMessage());
-        messageField.addActionListener(e -> sendChatMessage());
+        panel.add(sendButton, BorderLayout.EAST);
 
         return panel;
     }
 
+    // ==================== Messaging ====================
+
     private void sendChatMessage() {
-        String message = messageField.getText().trim();
-        if (!message.isEmpty() && isOpen()) {
-            String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-            send("[" + time + "] [" + userName + "]: " + message);
+        String msg = messageField.getText().trim();
+        if (!msg.isEmpty() && isOpen()) {
+            send("[" + LocalTime.now().format(TIME_FMT) + "] [" + userName + "]: " + msg);
             messageField.setText("");
         }
     }
@@ -193,21 +164,16 @@ public class ChatClient extends WebSocketClient {
             if (chatDoc == null)
                 return;
             try {
-                Matcher matcher = MESSAGE_PATTERN.matcher(message);
-                if (matcher.matches()) {
-                    String time = matcher.group(1);
-                    String name = matcher.group(2);
-                    String content = matcher.group(3);
-
-                    chatDoc.insertString(chatDoc.getLength(), "[" + time + "] ", chatDoc.getStyle("time"));
-                    chatDoc.insertString(chatDoc.getLength(), "[" + name + "]: ", chatDoc.getStyle("name"));
-                    chatDoc.insertString(chatDoc.getLength(), content + "\n", chatDoc.getStyle("message"));
+                Matcher m = MSG_PATTERN.matcher(message);
+                if (m.matches()) {
+                    chatDoc.insertString(chatDoc.getLength(), "[" + m.group(1) + "] ", chatDoc.getStyle("time"));
+                    chatDoc.insertString(chatDoc.getLength(), "[" + m.group(2) + "]: ", chatDoc.getStyle("name"));
+                    chatDoc.insertString(chatDoc.getLength(), m.group(3) + "\n", chatDoc.getStyle("message"));
                 } else {
                     chatDoc.insertString(chatDoc.getLength(), message + "\n", chatDoc.getStyle("system"));
                 }
                 chatPane.setCaretPosition(chatDoc.getLength());
-            } catch (BadLocationException e) {
-                e.printStackTrace();
+            } catch (BadLocationException ignored) {
             }
         });
     }
@@ -221,60 +187,40 @@ public class ChatClient extends WebSocketClient {
         });
     }
 
-    private void setInputEnabled(boolean enabled) {
-        SwingUtilities.invokeLater(() -> {
-            if (messageField != null)
-                messageField.setEnabled(enabled);
-            if (sendButton != null)
-                sendButton.setEnabled(enabled);
-        });
-    }
-
-    // ==================== WebSocket Event Handlers ====================
+    // ==================== WebSocket Handlers ====================
 
     @Override
     public void onOpen(ServerHandshake handshake) {
-        // Wait for server to request authentication
+        // Wait for auth request
     }
 
     @Override
     public void onMessage(String message) {
-        // Handle authentication
-        if (message.equals("__AUTH_REQUIRED__")) {
-            send("__AUTH__" + password);
-            return;
+        switch (message) {
+            case "__AUTH_REQUIRED__" -> send("__AUTH__" + password);
+            case "__AUTH_SUCCESS__" -> initializeGUI();
+            case "__AUTH_FAILED__" -> promptPasswordRetry();
+            default -> handleChatMessage(message);
         }
-        if (message.equals("__AUTH_SUCCESS__")) {
-            // Authentication successful - NOW show the GUI
-            initializeGUI();
-            return;
-        }
-        if (message.equals("__AUTH_FAILED__")) {
-            // Prompt for password again
-            SwingUtilities.invokeLater(() -> {
-                String newPassword = JOptionPane.showInputDialog(
-                        null,
-                        "Incorrect password! Please try again:",
-                        "Authentication Failed",
-                        JOptionPane.WARNING_MESSAGE);
+    }
 
-                if (newPassword == null) {
-                    // User cancelled - disconnect and exit
-                    close();
-                    System.exit(0);
-                } else {
-                    // Try again with new password
-                    password = newPassword;
-                    send("__AUTH__" + password);
-                }
-            });
-            return;
-        }
+    private void promptPasswordRetry() {
+        SwingUtilities.invokeLater(() -> {
+            String newPass = JOptionPane.showInputDialog(null,
+                    "Incorrect password! Try again:", "Auth Failed", JOptionPane.WARNING_MESSAGE);
+            if (newPass == null) {
+                close();
+                System.exit(0);
+            } else {
+                password = newPass;
+                send("__AUTH__" + password);
+            }
+        });
+    }
 
-        // Handle user count
+    private void handleChatMessage(String message) {
         if (message.startsWith("__USERCOUNT__")) {
-            String count = message.substring("__USERCOUNT__".length());
-            updateStatus("Online • " + count + " users", ONLINE_COLOR);
+            updateStatus("Online • " + message.substring(13) + " users", SUCCESS);
         } else if (!message.equals("Welcome to the chat!")) {
             appendMessage(message);
         }
@@ -283,10 +229,14 @@ public class ChatClient extends WebSocketClient {
     @Override
     public void onClose(int code, String reason, boolean remote) {
         if (guiInitialized) {
-            String closedBy = remote ? "Server" : "You";
-            appendMessage("✗ Disconnected by " + closedBy);
-            updateStatus("Offline", OFFLINE_COLOR);
-            setInputEnabled(false);
+            appendMessage("✗ Disconnected by " + (remote ? "Server" : "You"));
+            updateStatus("Offline", ERROR);
+            SwingUtilities.invokeLater(() -> {
+                if (messageField != null)
+                    messageField.setEnabled(false);
+                if (sendButton != null)
+                    sendButton.setEnabled(false);
+            });
         }
     }
 
@@ -294,62 +244,55 @@ public class ChatClient extends WebSocketClient {
     public void onError(Exception ex) {
         if (guiInitialized) {
             appendMessage("⚠ Error: " + ex.getMessage());
-            updateStatus("Error", OFFLINE_COLOR);
+            updateStatus("Error", ERROR);
         } else {
             SwingUtilities.invokeLater(() -> {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Connection error: " + ex.getMessage(),
-                        "Error",
-                        JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(null, "Connection error: " + ex.getMessage(),
+                        "Error", JOptionPane.ERROR_MESSAGE);
                 System.exit(1);
             });
         }
     }
 
-    // ==================== Main Entry Point ====================
+    // ==================== Main ====================
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            String userName = JOptionPane.showInputDialog(
-                    null, "Enter your display name:", "User Setup",
-                    JOptionPane.QUESTION_MESSAGE);
-
-            if (userName == null || userName.trim().isEmpty()) {
+            String name = prompt("Enter your display name:", "User Setup");
+            if (name == null)
                 System.exit(0);
-            }
-            userName = userName.trim();
 
-            String serverIP = JOptionPane.showInputDialog(
-                    null, "Enter server IP address:\n(e.g., 192.168.1.100 or localhost)",
-                    "Connect to Server", JOptionPane.QUESTION_MESSAGE);
-
-            if (serverIP == null || serverIP.trim().isEmpty()) {
+            String ip = prompt("Enter server IP (e.g., localhost):", "Connect");
+            if (ip == null)
                 System.exit(0);
-            }
 
             String portStr = JOptionPane.showInputDialog(null, "Enter port:", "8887");
-            int port = 8887;
-            try {
-                if (portStr != null)
-                    port = Integer.parseInt(portStr.trim());
-            } catch (NumberFormatException ignored) {
-            }
+            int port = parsePort(portStr);
 
-            String password = JOptionPane.showInputDialog(
-                    null, "Enter server password:\n(Leave empty if no password)",
-                    "Authentication", JOptionPane.QUESTION_MESSAGE);
-            if (password == null)
-                password = "";
+            String pass = JOptionPane.showInputDialog(null,
+                    "Enter password (or leave empty):", "Auth", JOptionPane.QUESTION_MESSAGE);
+            if (pass == null)
+                pass = "";
 
             try {
-                URI serverUri = new URI("ws://" + serverIP.trim() + ":" + port);
-                ChatClient client = new ChatClient(serverUri, userName, password);
-                client.connect();
+                new ChatClient(new URI("ws://" + ip.trim() + ":" + port), name, pass).connect();
             } catch (URISyntaxException e) {
-                JOptionPane.showMessageDialog(null, "Invalid address: " + e.getMessage());
+                JOptionPane.showMessageDialog(null, "Invalid address");
                 System.exit(1);
             }
         });
+    }
+
+    private static String prompt(String message, String title) {
+        String input = JOptionPane.showInputDialog(null, message, title, JOptionPane.QUESTION_MESSAGE);
+        return (input == null || input.trim().isEmpty()) ? null : input.trim();
+    }
+
+    private static int parsePort(String s) {
+        try {
+            return (s != null) ? Integer.parseInt(s.trim()) : 8887;
+        } catch (NumberFormatException e) {
+            return 8887;
+        }
     }
 }
