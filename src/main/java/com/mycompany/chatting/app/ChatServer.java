@@ -121,7 +121,7 @@ public class ChatServer extends WebSocketServer {
 
         if (!message.isEmpty()) {
             // Prefix the message with the server operator's name
-            String serverMessage = "[" + serverName + " (Server)]: " + message;
+            String serverMessage = "[" + serverName + "]: " + message;
 
             // Broadcast to all connected WebSocket clients
             // The broadcast() method is provided by WebSocketServer
@@ -167,16 +167,10 @@ public class ChatServer extends WebSocketServer {
      */
     @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
-        // Get client's address for logging
-        String clientAddress = conn.getRemoteSocketAddress().toString();
-
-        appendMessage(">>> Client connected: " + clientAddress);
+        appendMessage(">>> A new user has connected");
 
         // Send a welcome message to the newly connected client
         conn.send("Welcome to the chat server!");
-
-        // Notify all other clients about the new connection
-        broadcast(">>> New user joined: " + clientAddress);
     }
 
     /**
@@ -194,13 +188,7 @@ public class ChatServer extends WebSocketServer {
      */
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
-        String clientAddress = conn.getRemoteSocketAddress().toString();
-
-        appendMessage("<<< Client disconnected: " + clientAddress +
-                " (Code: " + code + ", Reason: " + reason + ")");
-
-        // Notify remaining clients about the disconnection
-        broadcast("<<< User left: " + clientAddress);
+        appendMessage("<<< A user has disconnected");
     }
 
     /**
@@ -215,18 +203,13 @@ public class ChatServer extends WebSocketServer {
      */
     @Override
     public void onMessage(WebSocket conn, String message) {
-        // Get the sender's address for identification
-        String senderAddress = conn.getRemoteSocketAddress().toString();
-
-        // Format the message with sender identification
-        String formattedMessage = "[" + senderAddress + "]: " + message;
-
         // Display the message on the server's GUI
-        appendMessage(formattedMessage);
+        // Client already prefixes messages with their name: [Name]: message
+        appendMessage(message);
 
         // Broadcast the message to ALL connected clients (including sender)
         // This ensures everyone sees the same chat history
-        broadcast(formattedMessage);
+        broadcast(message);
     }
 
     /**
