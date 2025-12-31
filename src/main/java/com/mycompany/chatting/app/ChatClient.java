@@ -4,325 +4,243 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
 
 import javax.swing.*;
+import javax.swing.border.*;
 import java.awt.*;
 import java.net.URI;
 import java.net.URISyntaxException;
 
 /**
- * ChatClient - A WebSocket client with a Swing GUI for real-time chat.
- * 
- * This class demonstrates how to:
- * 1. Connect to a WebSocket server using the Java-WebSocket library
- * 2. Handle the client-side of the WebSocket handshake
- * 3. Send and receive messages in real-time
- * 4. Integrate with Java Swing for a graphical interface
- * 
- * WebSocket Client Handshake:
- * 1. Client sends HTTP GET with these required headers:
- * - Upgrade: websocket
- * - Connection: Upgrade
- * - Sec-WebSocket-Key: random base64 string
- * - Sec-WebSocket-Version: 13
- * 2. Server responds with HTTP 101 and Sec-WebSocket-Accept header
- * 3. If headers match, connection is upgraded to WebSocket
+ * ChatClient - A WebSocket client with a modern Swing GUI for real-time chat.
  */
 public class ChatClient extends WebSocketClient {
 
+    // ==================== Color Scheme ====================
+    private static final Color BG_DARK = new Color(30, 30, 35);
+    private static final Color BG_LIGHTER = new Color(45, 45, 50);
+    private static final Color ACCENT = new Color(88, 166, 255);
+    private static final Color TEXT_PRIMARY = new Color(240, 240, 240);
+    private static final Color TEXT_SECONDARY = new Color(160, 160, 160);
+    private static final Color SEND_BUTTON_COLOR = new Color(88, 166, 255);
+    private static final Color ONLINE_COLOR = new Color(76, 175, 80);
+    private static final Color OFFLINE_COLOR = new Color(244, 67, 54);
+
     // ==================== GUI Components ====================
-    private JFrame frame; // Main application window
-    private JTextArea chatArea; // Displays chat history (read-only)
-    private JTextField messageField; // Input field for typing messages
-    private JButton sendButton; // Button to send messages
+    private JFrame frame;
+    private JTextArea chatArea;
+    private JTextField messageField;
+    private JButton sendButton;
+    private JLabel statusLabel;
 
     // ==================== User Identity ====================
-    private String userName; // Display name for this client
+    private String userName;
 
-    /**
-     * Constructor - Initializes the WebSocket client with the server URI.
-     * 
-     * The URI format for WebSocket connections:
-     * - ws://host:port/path (unencrypted)
-     * - wss://host:port/path (encrypted with TLS)
-     * 
-     * For LAN connections, use the server's local IP address:
-     * - Example: ws://192.168.1.100:8887
-     * 
-     * @param serverUri The URI of the WebSocket server to connect to
-     * @param userName  The display name for this client
-     */
     public ChatClient(URI serverUri, String userName) {
         super(serverUri);
-
-        // Store the user's display name
         this.userName = userName;
-
-        // Initialize the GUI components
-        initializeGUI(serverUri.toString(), userName);
+        initializeGUI(serverUri.getHost() + ":" + serverUri.getPort());
     }
 
-    /**
-     * Sets up the Swing GUI for the chat client.
-     * 
-     * @param serverUri The server URI being connected to (displayed in the title)
-     * @param userName  The user's display name
-     */
-    private void initializeGUI(String serverUri, String userName) {
-        // Create the main application window
-        frame = new JFrame("Chat Client [" + userName + "] - Connected to " + serverUri);
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(500, 400);
-        frame.setLayout(new BorderLayout(10, 10));
+    private void initializeGUI(String serverAddress) {
+        // Set modern look and feel
+        try {
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        } catch (Exception ignored) {
+        }
 
-        // ===== Chat History Area (Center) =====
-        // JTextArea wrapped in JScrollPane for scrollable chat history
+        // Main frame setup
+        frame = new JFrame("💬 Chat - " + userName);
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(550, 500);
+        frame.setLayout(new BorderLayout());
+        frame.getContentPane().setBackground(BG_DARK);
+
+        // ===== Header Panel =====
+        JPanel headerPanel = createHeaderPanel(serverAddress);
+        frame.add(headerPanel, BorderLayout.NORTH);
+
+        // ===== Chat Area =====
         chatArea = new JTextArea();
-        chatArea.setEditable(false); // Read-only: users can't edit chat history
-        chatArea.setLineWrap(true); // Wrap long lines
-        chatArea.setWrapStyleWord(true); // Wrap at word boundaries
-        chatArea.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        chatArea.setEditable(false);
+        chatArea.setLineWrap(true);
+        chatArea.setWrapStyleWord(true);
+        chatArea.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        chatArea.setBackground(BG_DARK);
+        chatArea.setForeground(TEXT_PRIMARY);
+        chatArea.setCaretColor(TEXT_PRIMARY);
+        chatArea.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
         JScrollPane scrollPane = new JScrollPane(chatArea);
-        scrollPane.setBorder(BorderFactory.createTitledBorder("Chat History"));
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.getViewport().setBackground(BG_DARK);
+        scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         frame.add(scrollPane, BorderLayout.CENTER);
 
-        // ===== Message Input Panel (Bottom) =====
-        JPanel inputPanel = new JPanel(new BorderLayout(5, 5));
-        inputPanel.setBorder(BorderFactory.createEmptyBorder(5, 10, 10, 10));
-
-        // Text field for typing messages
-        messageField = new JTextField();
-        messageField.setFont(new Font("SansSerif", Font.PLAIN, 14));
-
-        // Send button
-        sendButton = new JButton("Send");
-        sendButton.setPreferredSize(new Dimension(80, 30));
-
-        inputPanel.add(messageField, BorderLayout.CENTER);
-        inputPanel.add(sendButton, BorderLayout.EAST);
+        // ===== Input Panel =====
+        JPanel inputPanel = createInputPanel();
         frame.add(inputPanel, BorderLayout.SOUTH);
 
-        // ===== Event Listeners =====
-        // Send message when button is clicked
-        sendButton.addActionListener(e -> sendChatMessage());
-
-        // Send message when Enter key is pressed in the text field
-        messageField.addActionListener(e -> sendChatMessage());
-
-        // Center the window on screen and make it visible
+        // Center and show
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
     }
 
-    /**
-     * Sends a message to the server.
-     * This is called when the user types a message and presses Send or Enter.
-     */
+    private JPanel createHeaderPanel(String serverAddress) {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(BG_LIGHTER);
+        panel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
+
+        // Title with user name
+        JLabel titleLabel = new JLabel(userName);
+        titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        titleLabel.setForeground(TEXT_PRIMARY);
+        panel.add(titleLabel, BorderLayout.WEST);
+
+        // Status and server info
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        rightPanel.setBackground(BG_LIGHTER);
+
+        statusLabel = new JLabel("● Connecting...");
+        statusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        statusLabel.setForeground(TEXT_SECONDARY);
+        rightPanel.add(statusLabel);
+
+        panel.add(rightPanel, BorderLayout.EAST);
+
+        return panel;
+    }
+
+    private JPanel createInputPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 0));
+        panel.setBackground(BG_LIGHTER);
+        panel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
+
+        // Message field
+        messageField = new JTextField();
+        messageField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        messageField.setBackground(BG_DARK);
+        messageField.setForeground(TEXT_PRIMARY);
+        messageField.setCaretColor(TEXT_PRIMARY);
+        messageField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(60, 60, 65), 1),
+                BorderFactory.createEmptyBorder(10, 15, 10, 15)));
+        panel.add(messageField, BorderLayout.CENTER);
+
+        // Send button
+        sendButton = new JButton("Send");
+        sendButton.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        sendButton.setBackground(SEND_BUTTON_COLOR);
+        sendButton.setForeground(Color.WHITE);
+        sendButton.setFocusPainted(false);
+        sendButton.setBorderPainted(false);
+        sendButton.setPreferredSize(new Dimension(80, 40));
+        sendButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        panel.add(sendButton, BorderLayout.EAST);
+
+        // Event listeners
+        sendButton.addActionListener(e -> sendChatMessage());
+        messageField.addActionListener(e -> sendChatMessage());
+
+        return panel;
+    }
+
     private void sendChatMessage() {
         String message = messageField.getText().trim();
-
-        if (!message.isEmpty()) {
-            // Check if the connection is still open before sending
-            if (isOpen()) {
-                // Prefix message with user's name and send to server
-                // The message is automatically framed as a WebSocket text frame
-                send("[" + userName + "]: " + message);
-
-                // Clear the input field for the next message
-                messageField.setText("");
-            } else {
-                appendMessage("!!! Cannot send - Not connected to server");
-            }
+        if (!message.isEmpty() && isOpen()) {
+            send("[" + userName + "]: " + message);
+            messageField.setText("");
         }
     }
 
-    /**
-     * Appends a message to the chat area in a thread-safe manner.
-     * 
-     * IMPORTANT: Swing is NOT thread-safe!
-     * - WebSocket callbacks run on the client's I/O threads
-     * - GUI updates must happen on the Event Dispatch Thread (EDT)
-     * - SwingUtilities.invokeLater() queues the update on the EDT
-     * 
-     * @param message The message to append to the chat history
-     */
     private void appendMessage(String message) {
         SwingUtilities.invokeLater(() -> {
             chatArea.append(message + "\n");
-            // Auto-scroll to the bottom to show the latest message
             chatArea.setCaretPosition(chatArea.getDocument().getLength());
+        });
+    }
+
+    private void updateStatus(String status, Color color) {
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText("● " + status);
+            statusLabel.setForeground(color);
+        });
+    }
+
+    private void setInputEnabled(boolean enabled) {
+        SwingUtilities.invokeLater(() -> {
+            messageField.setEnabled(enabled);
+            sendButton.setEnabled(enabled);
         });
     }
 
     // ==================== WebSocket Event Handlers ====================
 
-    /**
-     * Called when the WebSocket handshake is successfully completed.
-     * 
-     * The handshake parameter contains:
-     * - HTTP status code (should be 101 Switching Protocols)
-     * - HTTP headers from the server's response
-     * 
-     * @param handshake Contains the server's handshake response data
-     */
     @Override
     public void onOpen(ServerHandshake handshake) {
-        // Get the HTTP status from the handshake
-        short httpStatus = handshake.getHttpStatus();
-        String httpMessage = handshake.getHttpStatusMessage();
-
-        appendMessage("=== Connected to server! ===");
-        appendMessage("=== Handshake completed: " + httpStatus + " " + httpMessage + " ===");
-        appendMessage("=== You can now start chatting! ===");
+        appendMessage("✓ Connected to server!");
+        updateStatus("Online", ONLINE_COLOR);
     }
 
-    /**
-     * Called when a text message is received from the server.
-     * 
-     * Messages can include:
-     * - Chat messages from other users
-     * - System notifications (user joined/left)
-     * - Server broadcasts
-     * 
-     * @param message The text message content from the server
-     */
     @Override
     public void onMessage(String message) {
-        // Display the received message in the chat area
-        // The server handles formatting, so we just display as-is
         appendMessage(message);
     }
 
-    /**
-     * Called when the WebSocket connection is closed.
-     * 
-     * Common close codes:
-     * - 1000: Normal closure
-     * - 1001: Going away (browser/tab closed)
-     * - 1006: Abnormal closure (no close frame received)
-     * 
-     * @param code   The closing code
-     * @param reason A human-readable reason for closing
-     * @param remote True if the server initiated the close
-     */
     @Override
     public void onClose(int code, String reason, boolean remote) {
-        String closedBy = remote ? "Server" : "Client";
-
-        appendMessage("=== Connection closed by " + closedBy + " ===");
-        appendMessage("=== Code: " + code + ", Reason: " + reason + " ===");
-
-        // Disable input since we're disconnected
-        SwingUtilities.invokeLater(() -> {
-            messageField.setEnabled(false);
-            sendButton.setEnabled(false);
-            frame.setTitle(frame.getTitle() + " [DISCONNECTED]");
-        });
+        String closedBy = remote ? "Server" : "You";
+        appendMessage("✗ Disconnected by " + closedBy);
+        updateStatus("Offline", OFFLINE_COLOR);
+        setInputEnabled(false);
     }
 
-    /**
-     * Called when an error occurs on the WebSocket connection.
-     * 
-     * Common errors include:
-     * - Connection refused (server not running)
-     * - Network unreachable
-     * - Protocol violations
-     * 
-     * @param ex The exception that was thrown
-     */
     @Override
     public void onError(Exception ex) {
-        appendMessage("!!! Error: " + ex.getMessage());
-
-        // Print stack trace for debugging
-        ex.printStackTrace();
+        appendMessage("⚠ Error: " + ex.getMessage());
+        updateStatus("Error", OFFLINE_COLOR);
     }
 
     // ==================== Main Entry Point ====================
 
-    /**
-     * Main method - Entry point for the chat client application.
-     * 
-     * Prompts the user for the server's IP address and port,
-     * then establishes a WebSocket connection.
-     * 
-     * @param args Command line arguments (not used)
-     */
     public static void main(String[] args) {
-        // Ensure GUI creation happens on the Event Dispatch Thread
         SwingUtilities.invokeLater(() -> {
-            // Prompt for user's display name first
+            // Get username
             String userName = JOptionPane.showInputDialog(
                     null,
                     "Enter your display name:",
                     "User Setup",
                     JOptionPane.QUESTION_MESSAGE);
 
-            // Exit if user cancelled or entered nothing
             if (userName == null || userName.trim().isEmpty()) {
-                System.out.println("Setup cancelled by user.");
                 System.exit(0);
             }
             userName = userName.trim();
 
-            // Prompt user for server IP address
+            // Get server IP
             String serverIP = JOptionPane.showInputDialog(
                     null,
-                    "Enter the server's IP address:\n" +
-                            "(e.g., 192.168.1.100 for LAN, localhost for same machine)",
-                    "Connect to Chat Server",
+                    "Enter server IP address:\n(e.g., 192.168.1.100 or localhost)",
+                    "Connect to Server",
                     JOptionPane.QUESTION_MESSAGE);
 
-            // Exit if user cancelled or entered nothing
             if (serverIP == null || serverIP.trim().isEmpty()) {
-                System.out.println("Connection cancelled by user.");
                 System.exit(0);
             }
 
-            // Prompt user for server port
-            String portString = JOptionPane.showInputDialog(
-                    null,
-                    "Enter the server's port number:",
-                    "8887" // Default port
-            );
-
-            // Exit if user cancelled
-            if (portString == null) {
-                System.out.println("Connection cancelled by user.");
-                System.exit(0);
-            }
-
-            int port;
+            // Get port
+            String portStr = JOptionPane.showInputDialog(null, "Enter port:", "8887");
+            int port = 8887;
             try {
-                port = Integer.parseInt(portString.trim());
-            } catch (NumberFormatException e) {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Invalid port number. Using default port 8887.",
-                        "Warning",
-                        JOptionPane.WARNING_MESSAGE);
-                port = 8887;
+                if (portStr != null)
+                    port = Integer.parseInt(portStr.trim());
+            } catch (NumberFormatException ignored) {
             }
 
             try {
-                // Construct the WebSocket URI
-                // Format: ws://host:port
                 URI serverUri = new URI("ws://" + serverIP.trim() + ":" + port);
-
-                System.out.println("Connecting to: " + serverUri);
-
-                // Create the WebSocket client with the user's name
-                ChatClient client = new ChatClient(serverUri, userName.trim());
-
-                // connect() initiates the WebSocket handshake
-                // This runs asynchronously - onOpen() is called when complete
+                ChatClient client = new ChatClient(serverUri, userName);
                 client.connect();
-
             } catch (URISyntaxException e) {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Invalid server address: " + e.getMessage(),
-                        "Connection Error",
-                        JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(null, "Invalid address: " + e.getMessage());
                 System.exit(1);
             }
         });
